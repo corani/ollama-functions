@@ -17,9 +17,9 @@ WEATHERAPI_KEY=<apikey>
 Run:
 
 ```bash
-$ go build -o weather .
+$ ./build.sh -b
 
-$ ./weather Beijing
+$ ./bin/weather Beijing
 
 19:44:45 INFO Model: mistral:instruct
 19:44:45 INFO Query: What is the weather like in Beijing?
