@@ -2,8 +2,6 @@
 
 Although Ollama doesn't support function calls, we can get quite far with the `JSON` mode and some prompt engineering.
 
-Note: I've had to change the `vendor` folder for `langchaingo`, as at the moment it doesn't support `JSON` mode.
-
 ## Running
 
 Create a `.env` file with the following contents:

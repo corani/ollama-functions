@@ -27,6 +27,7 @@ func WithModel(model string) Option {
 	}
 }
 
+// WithFormat Sets the Ollama output format (currently Ollama only supports "json").
 func WithFormat(format string) Option {
 	return func(opts *options) {
 		opts.format = format
