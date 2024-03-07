@@ -3,6 +3,7 @@ module github.com/corani/ollama-functions
 go 1.22.0
 
 require (
+	github.com/caarlos0/env/v10 v10.0.0
 	github.com/charmbracelet/log v0.2.4
 	github.com/joho/godotenv v1.5.1
 	github.com/tmc/langchaingo v0.1.6-0.20240307005609-3b7175ca4b02

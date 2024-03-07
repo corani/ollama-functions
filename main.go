@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	env "github.com/caarlos0/env/v10"
 	"github.com/charmbracelet/log"
 	"github.com/joho/godotenv"
 	"github.com/tmc/langchaingo/llms"
@@ -16,7 +17,16 @@ import (
 
 var logger *log.Logger
 
+type Config struct {
+	WeatherAPI string `env:"WEATHERAPI_KEY"`
+	Model      string `env:"MODEL"`
+}
+
 func main() {
+	conf := &Config{
+		Model: "mistral:instruct",
+	}
+
 	logger = log.NewWithOptions(os.Stderr, log.Options{
 		ReportTimestamp: true,
 		TimeFormat:      time.TimeOnly,
@@ -26,19 +36,21 @@ func main() {
 	if err := godotenv.Load(); err != nil {
 		logger.Fatal("Error loading .env file")
 	}
+	if err := env.Parse(conf); err != nil {
+		logger.Error(err)
+	}
 
-	// TODO(daniel): add some flags for location and model. Maybe for the whole query?
+	tools := &Tools{conf}
+
 	location := "Beijing"
-
 	if len(os.Args) > 1 {
 		location = os.Args[1]
 	}
 
-	model := "mistral:instruct"
 	userQuery := fmt.Sprintf("What is the weather like in %s?", location)
 
 	llm, err := ollama.New(
-		ollama.WithModel(model),
+		ollama.WithModel(conf.Model),
 		ollama.WithFormat("json"),
 	)
 	if err != nil {
@@ -56,7 +68,7 @@ func main() {
 
 	ctx := context.Background()
 
-	logger.Infof("Model: %v", model)
+	logger.Infof("Model: %v", conf.Model)
 	logger.Infof("Query: %v", userQuery)
 
 	for errors := 0; errors < 10; {
@@ -69,7 +81,7 @@ func main() {
 		msgs = append(msgs, llms.TextParts(schema.ChatMessageTypeAI, choice1.Content))
 
 		if c := unmarshalCall(choice1.Content); c != nil {
-			msg, ok := dispatchCall(c)
+			msg, ok := tools.execute(c)
 			if !ok {
 				break
 			}
@@ -116,86 +128,4 @@ func unmarshalCall(input string) *Call {
 	}
 
 	return nil
-}
-
-func validCall(name string) bool {
-	for _, v := range functions {
-		if v.Name == name {
-			return true
-		}
-	}
-
-	return false
-}
-
-func dispatchCall(c *Call) (llms.MessageContent, bool) {
-	if !validCall(c.Tool) {
-		logger.Errorf("invalid function call: %#v", c)
-
-		return llms.TextParts(schema.ChatMessageTypeHuman, "Tool does not exist. Please try again."), true
-	}
-
-	// TODO(daniel): would be nice to have some automated mapping to the
-	// actual function.
-	switch c.Tool {
-	case "getCurrentWeather":
-		loc, ok := c.Input["location"].(string)
-		if !ok {
-			logger.Errorf("function call: %#v", c)
-			logger.Fatal("invalid input")
-		}
-		unit, ok := c.Input["unit"].(string)
-		if !ok {
-			logger.Errorf("function call: %#v", c)
-			logger.Fatal("invalid input")
-		}
-
-		logger.Debugf("Call tool: %s(%q, %q)", c.Tool, loc, unit)
-
-		weather, err := getCurrentWeather(loc, unit)
-		if err != nil {
-			logger.Errorf("function call: %#v", c)
-			logger.Fatal(err)
-		}
-		return llms.TextParts(schema.ChatMessageTypeHuman, weather), true
-	case "finalResponse":
-		resp, ok := c.Input["response"].(string)
-		if !ok {
-			logger.Errorf("function call: %#v", c)
-			logger.Fatal("invalid input")
-		}
-
-		logger.Debugf("Call tool: %s(%q)", c.Tool, resp)
-		logger.Infof("Final response: %v", resp)
-
-		return llms.MessageContent{}, false
-	default:
-		panic("unreachable")
-	}
-}
-
-var functions = []llms.FunctionDefinition{
-	{
-		Name:        "getCurrentWeather",
-		Description: "Get the current weather in a given location",
-		Parameters: json.RawMessage(`{
-			"type": "object", 
-			"properties": {
-				"location": {"type": "string", "description": "The city and state, e.g. San Francisco, CA"}, 
-				"unit": {"type": "string", "enum": ["celsius", "fahrenheit"]}
-			}, 
-			"required": ["location", "unit"]
-		}`),
-	},
-	{
-		Name:        "finalResponse",
-		Description: "Provide the final response to the user query",
-		Parameters: json.RawMessage(`{
-			"type": "object", 
-			"properties": {
-				"response": {"type": "string", "description": "The final response to the user query"}
-			}, 
-			"required": ["response"]
-		}`),
-	},
 }
