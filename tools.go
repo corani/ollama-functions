@@ -33,11 +33,21 @@ type Tools struct {
 	functions []FunctionDefinition
 }
 
+type Tool interface {
+	Execute(c *Call) (llms.MessageContent, bool)
+}
+
+type ToolFunc func(c *Call) (llms.MessageContent, bool)
+
+func (fn ToolFunc) Execute(c *Call) (llms.MessageContent, bool) {
+	return fn(c)
+}
+
 type FunctionDefinition struct {
-	Name        string                                    `json:"name"`
-	Description string                                    `json:"description"`
-	Parameters  any                                       `json:"parameters"`
-	Call        func(c *Call) (llms.MessageContent, bool) `json:"-"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Parameters  any    `json:"parameters"`
+	Tool        Tool   `json:"-"`
 }
 
 func (t *Tools) push(fd FunctionDefinition) {
@@ -45,20 +55,20 @@ func (t *Tools) push(fd FunctionDefinition) {
 }
 
 func (t *Tools) execute(c *Call) (llms.MessageContent, bool) {
-	var tool *FunctionDefinition
+	var def *FunctionDefinition
 
 	for _, v := range t.functions {
 		if v.Name == c.Tool {
-			tool = &v
+			def = &v
 		}
 	}
 
-	if tool == nil {
+	if def == nil {
 		t.conf.Logger.Errorf("invalid function call: %#v", c)
 
 		return llms.TextParts(schema.ChatMessageTypeHuman,
 			"Tool does not exist. Please try again."), true
 	}
 
-	return tool.Call(c)
+	return def.Tool.Execute(c)
 }

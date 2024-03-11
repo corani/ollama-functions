@@ -39,7 +39,7 @@ type WeatherTool struct {
 	log  *log.Logger
 }
 
-func (t *WeatherTool) dispatch(c *Call) (llms.MessageContent, bool) {
+func (t *WeatherTool) Execute(c *Call) (llms.MessageContent, bool) {
 	// TODO(daniel): would be nice to dynamically parse out the arguments based on the schema.
 	loc, ok := c.Input["location"].(string)
 	if !ok {
@@ -126,7 +126,7 @@ func init() {
 				}, 
 				"required": ["location", "unit"]
 			}`),
-			Call: NewWeatherTool(t).dispatch,
+			Tool: NewWeatherTool(t),
 		})
 	})
 }
