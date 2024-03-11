@@ -6,29 +6,48 @@ import (
 	"github.com/tmc/langchaingo/schema"
 )
 
+var initializers []initializer
+
+type initializer func(t *Tools)
+
+func register(i initializer) {
+	initializers = append(initializers, i)
+}
+
 func NewTools(conf *Config) *Tools {
-	return &Tools{
+	tools := &Tools{
 		conf: conf,
 		log:  conf.Logger,
 	}
+
+	for _, fn := range initializers {
+		fn(tools)
+	}
+
+	return tools
 }
 
 type Tools struct {
-	conf *Config
-	log  *log.Logger
+	conf      *Config
+	log       *log.Logger
+	functions []FunctionDefinition
 }
 
 type FunctionDefinition struct {
-	Name        string                                              `json:"name"`
-	Description string                                              `json:"description"`
-	Parameters  any                                                 `json:"parameters"`
-	Call        func(t *Tools, c *Call) (llms.MessageContent, bool) `json:"-"`
+	Name        string                                    `json:"name"`
+	Description string                                    `json:"description"`
+	Parameters  any                                       `json:"parameters"`
+	Call        func(c *Call) (llms.MessageContent, bool) `json:"-"`
+}
+
+func (t *Tools) push(fd FunctionDefinition) {
+	t.functions = append(t.functions, fd)
 }
 
 func (t *Tools) execute(c *Call) (llms.MessageContent, bool) {
 	var tool *FunctionDefinition
 
-	for _, v := range functions {
+	for _, v := range t.functions {
 		if v.Name == c.Tool {
 			tool = &v
 		}
@@ -41,7 +60,5 @@ func (t *Tools) execute(c *Call) (llms.MessageContent, bool) {
 			"Tool does not exist. Please try again."), true
 	}
 
-	return tool.Call(t, c)
+	return tool.Call(c)
 }
-
-var functions []FunctionDefinition

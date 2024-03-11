@@ -34,7 +34,7 @@ func NewApp() *App {
 	}
 
 	app.push(llms.TextParts(schema.ChatMessageTypeSystem,
-		systemMessage(conf)))
+		app.systemMessage()))
 	app.push(llms.TextParts(schema.ChatMessageTypeHuman,
 		"Prefer metric units over imperial ones."))
 	app.push(llms.TextParts(schema.ChatMessageTypeHuman,
@@ -54,10 +54,10 @@ func (a *App) push(msg llms.MessageContent) {
 	a.history = append(a.history, msg)
 }
 
-func systemMessage(conf *Config) string {
-	bs, err := json.Marshal(functions)
+func (a *App) systemMessage() string {
+	bs, err := json.Marshal(a.tools.functions)
 	if err != nil {
-		conf.Logger.Fatal(err)
+		a.conf.Logger.Fatal(err)
 	}
 
 	return fmt.Sprintf(`You have access to the following tools:

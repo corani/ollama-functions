@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/charmbracelet/log"
 	"github.com/tmc/langchaingo/llms"
 	"github.com/tmc/langchaingo/schema"
 )
@@ -26,7 +27,43 @@ type Weather struct {
 	} `json:"current"`
 }
 
-func (t *Tools) getCurrentWeather(location string, unit string) (string, error) {
+func NewWeatherTool(t *Tools) *WeatherTool {
+	return &WeatherTool{
+		conf: t.conf,
+		log:  t.conf.Logger,
+	}
+}
+
+type WeatherTool struct {
+	conf *Config
+	log  *log.Logger
+}
+
+func (t *WeatherTool) dispatch(c *Call) (llms.MessageContent, bool) {
+	// TODO(daniel): would be nice to dynamically parse out the arguments based on the schema.
+	loc, ok := c.Input["location"].(string)
+	if !ok {
+		t.log.Errorf("function call: %#v", c)
+		t.log.Fatal("invalid input")
+	}
+	unit, ok := c.Input["unit"].(string)
+	if !ok {
+		t.log.Errorf("function call: %#v", c)
+		t.log.Fatal("invalid input")
+	}
+
+	t.log.Infof("Call tool: %s(%q, %q)", c.Tool, loc, unit)
+
+	weather, err := t.getCurrentWeather(loc, unit)
+	if err != nil {
+		t.log.Errorf("function call: %#v", c)
+		t.log.Fatal(err)
+	}
+
+	return llms.TextParts(schema.ChatMessageTypeHuman, weather), true
+}
+
+func (t *WeatherTool) getCurrentWeather(location string, unit string) (string, error) {
 	if t.conf.WeatherAPI == "" {
 		return "", fmt.Errorf("please set WEATHERAPI_KEY before use")
 	}
@@ -37,7 +74,7 @@ func (t *Tools) getCurrentWeather(location string, unit string) (string, error) 
 	)
 	res, err := http.Get(endpoint)
 	if err != nil {
-		t.conf.Logger.Fatal(err)
+		t.log.Fatal(err)
 	}
 	defer res.Body.Close()
 
@@ -52,7 +89,7 @@ func (t *Tools) getCurrentWeather(location string, unit string) (string, error) 
 
 	var weather Weather
 	if err := json.NewDecoder(res.Body).Decode(&weather); err != nil {
-		t.conf.Logger.Fatal(err)
+		t.log.Fatal(err)
 	}
 
 	weatherInfo := map[string]any{
@@ -77,8 +114,8 @@ func (t *Tools) getCurrentWeather(location string, unit string) (string, error) 
 }
 
 func init() {
-	functions = append(functions,
-		FunctionDefinition{
+	register(func(t *Tools) {
+		t.push(FunctionDefinition{
 			Name:        "getCurrentWeather",
 			Description: "Get the current weather in a given location",
 			Parameters: json.RawMessage(`{
@@ -89,29 +126,7 @@ func init() {
 				}, 
 				"required": ["location", "unit"]
 			}`),
-			Call: func(t *Tools, c *Call) (llms.MessageContent, bool) {
-				// TODO(daniel): would be nice to dynamically parse out the arguments based on the schema.
-				loc, ok := c.Input["location"].(string)
-				if !ok {
-					t.log.Errorf("function call: %#v", c)
-					t.log.Fatal("invalid input")
-				}
-				unit, ok := c.Input["unit"].(string)
-				if !ok {
-					t.log.Errorf("function call: %#v", c)
-					t.log.Fatal("invalid input")
-				}
-
-				t.conf.Logger.Infof("Call tool: %s(%q, %q)", c.Tool, loc, unit)
-
-				weather, err := t.getCurrentWeather(loc, unit)
-				if err != nil {
-					t.log.Errorf("function call: %#v", c)
-					t.log.Fatal(err)
-				}
-
-				return llms.TextParts(schema.ChatMessageTypeHuman, weather), true
-			},
-		},
-	)
+			Call: NewWeatherTool(t).dispatch,
+		})
+	})
 }
